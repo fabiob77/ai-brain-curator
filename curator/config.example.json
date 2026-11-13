@@ -1,0 +1,38 @@
+{
+  "mode": "shadow",
+  "mode_history": [
+    {
+      "date": "2026-01-01",
+      "mode": "shadow",
+      "note": "Start in shadow mode. Switch to assisted when the proposals are reliably right (see docs/rollout-playbook.md)."
+    }
+  ],
+  "max_changed_files": 25,
+  "quiet_minutes": 10,
+  "stale_lock_hours": 2,
+  "alert_after_hours": 24,
+  "protected": [
+    "Me/",
+    "CLAUDE.md",
+    ".obsidian/",
+    "Meetings/Recorder/",
+    "AIOS/Agent/curator/",
+    "AIOS/Agent/ops.py"
+  ],
+  "protected_suffixes": [
+    ".skill"
+  ],
+  "shadow_allowed": [
+    "AIOS/Agent/Runs/",
+    "AIOS/Agent/Review Queue.md",
+    "AIOS/Agent/Curator Rules.md"
+  ],
+  "move_from": [
+    "",
+    "Inbox/"
+  ],
+  "external_writers": [
+    "Meetings/Recorder/"
+  ],
+  "recorder_state_file": null
+}

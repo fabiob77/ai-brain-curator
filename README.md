@@ -67,7 +67,7 @@ Twice a day the curator reads what changed in the vault (new meetings, notes, sa
 - A Raspberry Pi (or any always-on Linux virtual machine) with Python 3.8+ and git
 - An agent runtime that can run skills on a schedule, read and write files, run shell commands and message you. The docs use [Hermes](https://github.com/NousResearch/hermes-agent) with Telegram
 - Claude as the model
-- Optional: a meeting recorder like [Pocket AI] (https://heypocket.com/) with an Obsidian sync plugin; a speech-to-text engine for voice notes . If you want the referral for the Pocket AI send me a message on Linkedin :)
+- Optional: a meeting recorder like [Pocket AI](https://heypocket.com/) with an Obsidian sync plugin; a speech-to-text engine for voice notes . If you want the referral for the Pocket AI send me a message on Linkedin :)
 
 ## Why this exists
 

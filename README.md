@@ -32,6 +32,7 @@ Twice a day the curator reads what changed in the vault (new meetings, notes, sa
 
 
 - **Three modes** (`shadow`, `assisted`, `autonomous`) in a config file the agent cannot edit.
+- **Autonomy per task type**: each kind of task (filing a meeting, extracting actions, creating a note) stays plan-only until its own record earns write access. `ops.py accuracy` reports accuracy per type and which types are ready; promotion stays your call.
 - **Protected paths**: your profile, app settings, the recorder's own notes, the skill and the ops script.
 - **No deletions, additive edits only.** Your prose is never rewritten, and your edits always win.
 - **Snapshot before and after every run** in a git history outside the vault, with one-command undo.
@@ -46,7 +47,7 @@ Twice a day the curator reads what changed in the vault (new meetings, notes, sa
 | [`curator/SKILL.md`](curator/SKILL.md) | The procedure the agent follows on every run |
 | [`curator/config.example.json`](curator/config.example.json) | Mode, limits, protected paths |
 | [`curator/curator-rules.example.md`](curator/curator-rules.example.md) | Example of the rules file the agent learns into |
-| [`ops/ops.py`](ops/ops.py) | Pre-flight checks, snapshots, safety checks, undo, catch-up and health check. Python standard library and git only |
+| [`ops/ops.py`](ops/ops.py) | Pre-flight checks, snapshots, safety checks, undo, catch-up, health check and accuracy per task type. Python standard library and git only |
 | [`template-vault/`](template-vault/) | A starter vault with fictional projects, people and one recorded meeting |
 | [`docs/architecture.md`](docs/architecture.md) | How the parts fit together |
 | [`docs/setup.md`](docs/setup.md) | Step by step setup on a Raspberry Pi |

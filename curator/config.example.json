@@ -7,6 +7,28 @@
       "note": "Start in shadow mode. Switch to assisted when the proposals are reliably right (see docs/rollout-playbook.md)."
     }
   ],
+  "task_modes": {
+    "file-meeting": "assisted",
+    "extract-actions": "assisted",
+    "update-status": "assisted",
+    "log-decision": "assisted",
+    "add-fact": "assisted",
+    "digest-clipping": "assisted",
+    "file-inbox": "assisted",
+    "links-tidy": "assisted",
+    "create-note": "propose",
+    "restructure": "propose"
+  },
+  "autonomy": {
+    "tracking_since": "2026-01-01",
+    "window_days": 60,
+    "promote_min_reviewed": 8,
+    "promote_min_accuracy": 0.9,
+    "autonomous_min_total": 20,
+    "autonomous_min_accuracy": 0.95,
+    "demote_below": 0.8,
+    "demote_min_total": 5
+  },
   "max_changed_files": 25,
   "quiet_minutes": 10,
   "stale_lock_hours": 2,
@@ -25,7 +47,8 @@
   "shadow_allowed": [
     "AIOS/Agent/Runs/",
     "AIOS/Agent/Review Queue.md",
-    "AIOS/Agent/Curator Rules.md"
+    "AIOS/Agent/Curator Rules.md",
+    "AIOS/Agent/Accuracy Ledger.md"
   ],
   "move_from": [
     "",

@@ -49,7 +49,8 @@ Every meeting you record is synced into `Meetings/Recorder/` as complete meeting
 | Curator skill | `AIOS/Agent/curator/SKILL.md` | The step by step procedure each run follows |
 | Config | `AIOS/Agent/curator/config.json` | Mode (shadow, assisted, autonomous) and limits. The curator cannot edit it |
 | Curator Rules | `AIOS/Agent/Curator Rules.md` | What it has learned: aliases, project keywords, your corrections |
-| Review Queue | `AIOS/Agent/Review Queue.md` | Proposals waiting for your yes or no |
+| Review Queue | `AIOS/Agent/Review Queue.md` | Proposals waiting for your yes or no, each tagged with its task type |
+| Accuracy Ledger | `AIOS/Agent/Accuracy Ledger.md` | Every yes, no and correction by task type, so each kind of task earns autonomy on its own record |
 | Run log | `AIOS/Agent/Runs/` | What each run read, changed and skipped |
 | Operations script | `AIOS/Agent/ops.py` | Pre-flight checks, snapshots, post-run validation, undo, catch-up, health check |
 | Inbox | `Inbox/` | Quick capture from Telegram |
@@ -77,6 +78,7 @@ A weekly review on Sunday evening looks at the whole vault (stale projects, over
 | Additive editing | Adds lines, sections, links and fields; never rewrites your prose. Your edits always win |
 | Snapshots | git commit before and after every run, on the Pi, outside the vault. One command undoes a run |
 | Post-run checks | Protected paths, deletions, frontmatter, new broken links, house style. Any failure restores the snapshot and alerts you |
+| Autonomy per task type | Each kind of task (filing a meeting, extracting actions, creating a note, and so on) has its own mode. New notes stay proposals until you promote that type; a run that creates one anyway is undone |
 | Size limit | At most 25 changed notes per run; the rest waits for the next run |
 | Confidential notes | Never quoted on Telegram |
 | Quiet period | Skips a run if anything changed in the last 10 minutes (sync in progress or you are editing) |

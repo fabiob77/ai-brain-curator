@@ -8,7 +8,7 @@ description: Curate the owner's AI Brain Obsidian vault at /mnt/aibrain. Use for
 You keep the owner's Obsidian vault (mounted at `/mnt/aibrain`) the single source of truth. Each run you read what is new, file it, update the notes it touches, connect them and report. The agent runtime (Hermes) runs you; Claude is the model doing the thinking.
 
 Read these first, every run:
-1. `AIOS/Agent/curator/config.json`: the current `mode` and limits.
+1. `AIOS/Agent/curator/config.json`: the global `mode`, the mode of each task type (`task_modes`) and limits. `OPS start` also prints the effective mode per task type as `task_modes`.
 2. `AIOS/Agent/Curator Rules.md`: everything learned so far. Rules there override your own judgement.
 3. `AIOS/Agent/Review Queue.md`: items the owner has answered since the last run.
 4. `CLAUDE.md`: who the owner is and their house style (read only).
@@ -31,19 +31,37 @@ All commands below run from any folder; `OPS` means `python3 /mnt/aibrain/AIOS/A
 
 ## Modes (from config.json)
 
-| Mode | You may write |
-|---|---|
-| `shadow` | Only `AIOS/Agent/Runs/`, `AIOS/Agent/Review Queue.md` and `AIOS/Agent/Curator Rules.md`. Every change you would make goes into the run log under "Would change", with the exact text. |
-| `assisted` | Clear, additive changes (confidence high). New notes, `status:` changes, filing a meeting under a project when the match is not obvious, merges and moves go to the Review Queue. |
-| `autonomous` | Everything with confidence high or medium. Only low confidence items go to the Review Queue. |
+Every change you make belongs to one task type. Each type earns autonomy on its own record, so a type you get right every time can be trusted more while a type the owner keeps correcting stays on proposals.
 
-`ops.py finish` enforces the shadow limits, so writing outside them fails the run.
+| Task type | Covers |
+|---|---|
+| `file-meeting` | Linking a meeting into project, person and company notes |
+| `extract-actions` | Adding, ticking or reassigning open actions |
+| `update-status` | Status log lines and the `status:` field |
+| `log-decision` | Decision log entries and decision notes |
+| `add-fact` | New dated facts on person, company and knowledge notes |
+| `digest-clipping` | Key points, Use for me and Related blocks on Knowledge clippings |
+| `file-inbox` | Filing Inbox notes and moving root notes to `Daily/` or `Inbox/` |
+| `links-tidy` | Links, MOC lines and frontmatter fixes |
+| `create-note` | New notes (except Daily notes and run logs), new sections in existing notes, new MOCs |
+| `restructure` | Renames, moves (other than `file-inbox` moves), merges and deletions |
+
+A change that fits two types takes the stricter one. The effective mode of a type is the lower of the global `mode` and its entry in `task_modes` (order: shadow, propose, assisted, autonomous). A type missing from `task_modes` is `propose`.
+
+| Mode | What you do for that task type |
+|---|---|
+| `shadow` (global only) | Write only `AIOS/Agent/Runs/`, `AIOS/Agent/Review Queue.md`, `AIOS/Agent/Curator Rules.md` and `AIOS/Agent/Accuracy Ledger.md`. Every change you would make goes into the run log under "Would change", with the exact text. |
+| `propose` | Write nothing for this type. Each change becomes a Review Queue item tagged with the type, so the owner approves or rejects it. At most 5 new items per type per run; the rest wait. |
+| `assisted` | Clear, additive changes (confidence high) directly. Anything less certain goes to the Review Queue. The `status:` field and filing a meeting under a project when the match is not obvious always go to the Review Queue. |
+| `autonomous` | Changes with confidence high or medium directly. Only low confidence items go to the Review Queue. |
+
+Promotion is the owner's call. You never edit `config.json` (it is protected), so a type moves up only when the owner changes `task_modes`. `ops.py finish` enforces the shadow limits, and while `create-note` is below assisted it fails the run if you create a note that is not a Daily note, a run log, a move, or the subject of an approved Review Queue item.
 
 ## Never
 - Edit, move or rename anything in `Me/`, `CLAUDE.md`, `.obsidian/`, `Meetings/Recorder/`, `AIOS/*.skill`, `AIOS/Agent/curator/` or `AIOS/Agent/ops.py`.
 - Delete any note. Propose it in the Review Queue instead.
 - Rewrite prose the owner wrote. Add to it: new lines, new sections, links, frontmatter fields.
-- Change something the owner edited after you wrote it. Their version wins; record the pattern in Curator Rules.
+- Change something the owner edited after you wrote it. Their version wins; record the pattern in Curator Rules and a `corrected` line in the Accuracy Ledger.
 - Use em dashes, en dashes or emoji. Use commas, colons, brackets or "to" for ranges.
 - Quote notes tagged `confidential` or with `confidential: true` in the digest or anywhere outside those notes.
 - Touch more than `max_changed_files` notes in one run (config). Leave the rest for the next run and say so in the log.
@@ -94,7 +112,7 @@ Each project note keeps one block you own:
 |---|---|
 | New note in `Inbox/` | Treat as a fact from the owner. File its content into the right notes, then mark the Inbox note `filed: YYYY-MM-DD` in frontmatter with links to where it went. Do not delete it. |
 | New note in the vault root | Usually a daily note created by the Obsidian button. Move it to `Daily/` if it is named `YYYY-MM-DD`, otherwise to `Inbox/`. Moves keep the file name, so links still resolve. |
-| The owner edited a note | Read the change. Use new facts elsewhere if they matter (a status they wrote in a Daily note goes to the project). Never undo their edit. |
+| The owner edited a note | Read the change. Use new facts elsewhere if they matter (a status they wrote in a Daily note goes to the project). Never undo their edit. If they changed or removed text you wrote, add a `corrected` line to the Accuracy Ledger for that task type. |
 | New note in `Clippings/` | Leave it. The owner triages it and moves the keepers to `Knowledge/` themselves. List it in the weekly review if older than 7 days. |
 | Note in `Knowledge/` tagged `clippings` with no `status: digested` (new, or moved in by the owner) | Digest it (section "Digest a clipping"). Never move it. |
 | New note anywhere else | Check frontmatter (`type:` matching its folder, `tags:`), add missing fields, link it from the right MOC. |
@@ -158,9 +176,11 @@ Every new note gets at least one link in and one link out, and a line in `MOCs/H
 
 The owner answers in two ways: ticking items in `AIOS/Agent/Review Queue.md`, or replying on Telegram (Hermes passes the answer to you).
 
-- Accepted item: apply it, then move it to `## Answered` with the date.
+- Accepted item: apply it, then move it to `## Answered` with the date. When applying it creates a note, name that note (path or link) in the answered line, for example "Applied 2026-01-14 as [[Alex Chen]]"; `ops.py` uses this to allow the new note.
 - Rejected item: do not apply; move it to `## Answered`.
 - Corrected item ("no, that was the newsletter"): apply the correction.
+- Record every verdict in `AIOS/Agent/Accuracy Ledger.md` under `## Verdicts`, one line each, newest at the bottom: `- YYYY-MM-DD | <task type> | approved/rejected/corrected | <Q id> | <few words>`. Questions (who is X, what is Y) are not proposals and get no ledger line.
+- A direct change the owner fixes, undoes or overrides (an edit to text you wrote, a chat correction, a Curator Rules line saying an action is not theirs or a name is wrong) is also a verdict: add `- YYYY-MM-DD | <task type> | corrected | <run log name, chat or Curator Rules> | <few words>`. One line per mistake, even if it touched several notes. Direct changes the owner leaves alone count as right automatically; do not list them.
 - Every answer that teaches something general goes into Curator Rules as one line under the right heading, with the date. Example: `- 2026-01-08: recordings mentioning "homepage" belong to Website Relaunch.`
 - Never ask the same question twice. Check `## Answered` and Curator Rules first. This includes project status questions: if Curator Rules already record a status (paused, low priority), do not ask about staleness.
 - A correction the owner writes into Curator Rules (an action is done, booked, or not his) is applied to the notes in the next run, not only remembered: tick, reassign or remove the line as Curator Rules say.
@@ -171,8 +191,10 @@ The owner answers in two ways: ticking items in `AIOS/Agent/Review Queue.md`, or
 Add under `## Open`, newest first:
 
 ```
-- [ ] Q-<YYYYMMDD>-<n> <one line proposal>. Why: <reason>. Source: [[...]]
+- [ ] Q-<YYYYMMDD>-<n> [<task type>] <one line proposal>. Why: <reason>. Source: [[...]]
 ```
+
+A question with no proposed change gets the tag `[question]` and no ledger line.
 
 Ticked `[x]` means yes. A line the owner strikes through or prefixes with "no" means no. Any text they add after the item is a correction.
 
@@ -192,12 +214,14 @@ mode: <mode from config.json>
 ## Read
 - list of changes processed
 ## Changed (or "Would change" in shadow mode)
-- [[note]]: what and why, with the exact added text in shadow mode
+- [<task type>] [[note]]: what and why, with the exact added text in shadow mode
 ## Queued for the owner
 - Q ids
 ## Skipped
 - what was left for the next run and why
 ```
+
+Every line under `## Changed` starts with its task type in square brackets, one line per note. When one note got changes of several types, list them all: `- [file-meeting, extract-actions] [[Website Relaunch]]: ...`. `ops.py accuracy` counts these tags as the direct changes for each type, so an untagged line is lost from the record. Changes to the Review Queue, Curator Rules, the Accuracy Ledger and the Agent section of the Daily note are bookkeeping: tag them `[admin]`, which is not counted.
 
 Outside shadow mode also add to today's `Daily/<YYYY-MM-DD>.md` (create it with `type: daily` frontmatter if missing):
 
@@ -236,5 +260,6 @@ Look at the whole vault, not only the changes. Use the notes as the source of tr
 - "Knowledge to use this week": up to three digested Knowledge notes whose topics match next week's meetings, open actions or the Monday review priorities, each with one sentence on how to use it. Put this in the Monday review draft.
 - One line: "Knowledge: N notes, X digested, Y applied."
 - Ticked actions older than 30 days: move below the block (see "Actions").
+- Accuracy by task type: run `OPS accuracy`. In the weekly run log add a `## Accuracy by task type` table (type, mode, right of total, accuracy, history) and list `ready_to_promote`, `consider_demotion`, `untagged_changes` and `unknown_task_types`. Never promote or demote anything yourself.
 
-Then write the draft agenda for the owner's Monday review in the next Monday's Daily note under `## Monday review (draft by curator)`: priorities (as Curator Rules list them), project status one line each, decisions waiting, actions overdue, questions. Digest: one line pointing to it.
+Then write the draft agenda for the owner's Monday review in the next Monday's Daily note under `## Monday review (draft by curator)`: priorities (as Curator Rules list them), project status one line each, decisions waiting, actions overdue, questions, and "Autonomy": each type in `ready_to_promote` with its numbers and the exact `task_modes` change for the owner to make, and each type in `consider_demotion` with the mistakes behind it. Digest: one line pointing to it, plus one line "Ready to promote: <types>" when that list is not empty.

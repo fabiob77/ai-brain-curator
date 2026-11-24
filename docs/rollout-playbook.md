@@ -10,6 +10,24 @@ The curator earns write access in three steps. The mode lives in `config.json`, 
 
 `ops.py finish` enforces the shadow limits, so a shadow run that writes anywhere else is undone automatically.
 
+## Autonomy per task type
+
+One overall accuracy number hides the risky cases: filing a meeting and creating a person note carry very different risk. So the global mode is a ceiling, and every task type has its own mode in `task_modes`:
+
+| Mode | For that task type |
+|---|---|
+| `propose` | Plan-only. Every change becomes a Review Queue item tagged with its type |
+| `assisted` | Clear, additive changes directly; anything uncertain goes to the Review Queue |
+| `autonomous` | Everything it is confident about |
+
+Each yes, no and correction is written to `AIOS/Agent/Accuracy Ledger.md` with its task type, and every change in a run log is tagged with its type. `ops.py accuracy` combines the two and reports, per type, how many were right, the mode, and whether it is ready to move up:
+
+- `propose` to `assisted`: at least 8 proposals reviewed, at least 90% approved.
+- `assisted` to `autonomous`: at least 20 changes and proposals, at least 95% right (a direct change counts as right unless you correct it).
+- A type below 80% over at least 5 is flagged for demotion.
+
+The weekly review lists the types that are ready, with the exact config change. The curator cannot edit `config.json`, so promotion is always your decision, and while `create-note` is still `propose`, `ops.py finish` undoes any run that creates a note anyway. The thresholds live under `autonomy` in the config.
+
 ## Scoring shadow mode
 
 Score every run in a simple table. Keep it short: one line per run, not the whole digest.

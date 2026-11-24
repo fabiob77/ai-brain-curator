@@ -10,6 +10,7 @@ Usage: python3 ops.py <command> [label]
   health          daily health check; exit 1 if something needs attention
   undo            undo the most recent curator run (the owner's and the recorder's changes are kept)
   status          print the saved state
+  accuracy        accuracy per task type, current mode and promotion readiness (read only)
 
 Labels: AM, PM, CATCHUP, WEEKLY. Output is JSON on stdout.
 The vault's history lives on the Pi (default ~/aibrain-history.git), never inside the vault.
@@ -30,10 +31,15 @@ QUARANTINE = os.path.expanduser(os.environ.get("AIBRAIN_QUARANTINE", "~/aibrain-
 CONFIG_PATH = os.environ.get("AIBRAIN_CONFIG", os.path.join(VAULT, "AIOS", "Agent", "curator", "config.json"))
 STATE_PATH = os.path.join(GITDIR, "curator-state.json")
 LOCK_PATH = os.path.join(GITDIR, "curator.lock")
+LEDGER_PATH = os.path.join(VAULT, "AIOS", "Agent", "Accuracy Ledger.md")
+RUNS_DIR = os.path.join(VAULT, "AIOS", "Agent", "Runs")
 EXCLUDES = [".obsidian/", ".trash/", ".DS_Store", "Thumbs.db", "desktop.ini"]
 
 DASHES = re.compile("[–—]")
 EMOJI = re.compile("[\U0001F000-\U0001FAFF☀-➿️]")
+LEDGER_LINE = re.compile(r"^- (\d{4}-\d{2}-\d{2}) \| ([a-z-]+) \| (approved|rejected|corrected) \| ([^|]*?)\s*(?:\| (.*))?$")
+TAGGED_LINE = re.compile(r"^- \[([a-z-]+(?:,\s*[a-z-]+)*)\]")
+MODE_RANK = {"shadow": 0, "propose": 1, "assisted": 2, "autonomous": 3}
 WIKILINK = re.compile(r"!?\[\[([^\]|#^]+)(?:[#^][^\]|]*)?(?:\|[^\]]*)?\]\]")
 
 
@@ -63,6 +69,17 @@ def git(*args, check=True):
 def load_config():
     with open(CONFIG_PATH, encoding="utf-8") as f:
         return json.load(f)
+
+
+def effective_modes(cfg):
+    """Mode per task type: the lower of the global mode (a ceiling) and the type's own mode.
+    Unknown types default to propose."""
+    ceiling = MODE_RANK.get(cfg["mode"], 0)
+    modes = {}
+    for task, mode in cfg.get("task_modes", {}).items():
+        rank = min(ceiling, MODE_RANK.get(mode, 1))
+        modes[task] = next(k for k, v in MODE_RANK.items() if v == rank)
+    return modes
 
 
 def load_state():
@@ -252,8 +269,8 @@ def cmd_start(label):
         f.write(label)
     state.update({"running": label, "run_started": iso(t)})
     save_state(state)
-    out({"ok": True, "label": label, "mode": cfg["mode"], "since": state.get("last_success"),
-         "changes": changes, "count": len(changes), "log_path": new_log_path(label)})
+    out({"ok": True, "label": label, "mode": cfg["mode"], "task_modes": effective_modes(cfg),
+         "since": state.get("last_success"), "changes": changes, "count": len(changes), "log_path": new_log_path(label)})
 
 
 def new_log_path(label):
@@ -281,6 +298,17 @@ def check_run(cfg):
             failures.append(f"protected path changed: {p}")
         if cfg["mode"] == "shadow" and not any(p == a or p.startswith(a) for a in cfg["shadow_allowed"]):
             failures.append(f"shadow mode allows no change to: {p}")
+    modes = effective_modes(cfg)
+    if "create-note" in modes and MODE_RANK[modes["create-note"]] < MODE_RANK["assisted"]:
+        free = ("AIOS/Agent/", "Daily/")
+        deleted_names = {os.path.basename(p) for p in deleted}
+        approved = approved_queue_text()
+        for p in added:
+            stem = os.path.basename(p)[:-3].lower() if p.endswith(".md") else ""
+            if stem and stem in approved:
+                continue  # applying a Review Queue item the owner said yes to
+            if p.endswith(".md") and not p.startswith(free) and os.path.basename(p) not in deleted_names:
+                failures.append(f"new note created while create-note is {modes['create-note']}: {p}")
     for p in deleted:
         moved_to = added_names.get(os.path.basename(p))
         if not moved_to or os.path.dirname(p) + ("/" if os.path.dirname(p) else "") not in cfg["move_from"]:
@@ -310,6 +338,18 @@ def check_run(cfg):
             if not link_ok(target, names):
                 failures.append(f"new broken link [[{target}]] in {p}")
     return failures, entries
+
+
+def approved_queue_text():
+    """Lower-cased text of the answered Review Queue items the owner did not say no to. A new note whose
+    name appears there is the curator applying an approved proposal."""
+    try:
+        text = read_text("AIOS/Agent/Review Queue.md")
+    except OSError:
+        return ""
+    answered = text.split("## Answered", 1)[1] if "## Answered" in text else ""
+    keep = [l for l in answered.splitlines() if l.startswith("- ") and not l.lower().startswith("- no ")]
+    return "\n".join(keep).lower()
 
 
 def cmd_finish(label):
@@ -410,12 +450,104 @@ def cmd_undo():
     out({"ok": True, "undone": subject})
 
 
+def read_ledger():
+    entries = []
+    try:
+        with open(LEDGER_PATH, encoding="utf-8") as f:
+            for line in f:
+                m = LEDGER_LINE.match(line.rstrip())
+                if m:
+                    entries.append({"date": m.group(1), "task": m.group(2), "verdict": m.group(3),
+                                    "ref": m.group(4).strip(), "note": (m.group(5) or "").strip()})
+    except OSError:
+        pass
+    return entries
+
+
+def count_writes(since):
+    """Changes the curator made directly, from the '## Changed' section of each run log on or after
+    `since`. One tag on a line is one write; a line may carry several tags."""
+    writes, untagged = {}, 0
+    if not os.path.isdir(RUNS_DIR):
+        return writes, untagged
+    for name in sorted(os.listdir(RUNS_DIR)):
+        if not name.endswith(".md") or name[:10] < since:
+            continue
+        in_changed = False
+        with open(os.path.join(RUNS_DIR, name), encoding="utf-8", errors="replace") as f:
+            for line in f:
+                line = line.rstrip()
+                if line.startswith("## "):
+                    in_changed = line.strip() == "## Changed"
+                    continue
+                if not in_changed or not line.startswith("- "):
+                    continue
+                m = TAGGED_LINE.match(line)
+                if not m:
+                    untagged += 1
+                    continue
+                for task in (t.strip() for t in m.group(1).split(",")):
+                    writes[task] = writes.get(task, 0) + 1
+    return writes, untagged
+
+
+def cmd_accuracy():
+    cfg = load_config()
+    a = cfg.get("autonomy", {})
+    tracking = a.get("tracking_since", "2000-01-01")
+    window = a.get("window_days", 60)
+    start = max(tracking, (dt.date.today() - dt.timedelta(days=window)).isoformat())
+    modes = effective_modes(cfg)
+    ledger = read_ledger()
+    writes, untagged = count_writes(start)
+    tasks = list(cfg.get("task_modes", {}))
+    unknown = sorted({e["task"] for e in ledger} - set(tasks)) + sorted(set(writes) - set(tasks))
+    report = {}
+    for task in tasks:
+        cur = [e for e in ledger if e["task"] == task and e["date"] >= start]
+        hist = [e for e in ledger if e["task"] == task and e["date"] < tracking]
+        prop = [e for e in cur if e["ref"].startswith("Q-")]
+        approved = sum(e["verdict"] == "approved" for e in prop)
+        reviewed = len(prop)
+        w = writes.get(task, 0)
+        w_bad = sum(e["verdict"] != "approved" for e in cur if not e["ref"].startswith("Q-"))
+        right = approved + max(w - w_bad, 0)
+        total = reviewed + max(w, w_bad)
+        acc = round(right / total, 3) if total else None
+        mode = cfg["task_modes"][task]
+        r = {"mode": mode, "effective_mode": modes[task], "proposals_reviewed": reviewed,
+             "proposals_approved": approved, "writes": w, "writes_corrected": w_bad,
+             "right": right, "total": total, "accuracy": acc,
+             "history": {"approved": sum(e["verdict"] == "approved" for e in hist), "not_right": sum(e["verdict"] != "approved" for e in hist)}}
+        if mode == "propose":
+            need, bar, nxt = a.get("promote_min_reviewed", 8), a.get("promote_min_accuracy", 0.9), "assisted"
+            ready = reviewed >= need and approved / reviewed >= bar if reviewed else False
+            r["next_mode"] = nxt
+            r["promotion"] = f"{approved} of {reviewed} approved; needs {need} reviewed at {int(bar * 100)}%"
+        elif mode == "assisted":
+            need, bar, nxt = a.get("autonomous_min_total", 20), a.get("autonomous_min_accuracy", 0.95), "autonomous"
+            ready = total >= need and acc is not None and acc >= bar
+            r["next_mode"] = nxt
+            r["promotion"] = f"{right} of {total} right; needs {need} at {int(bar * 100)}%"
+        else:
+            ready = False
+        r["ready_to_promote"] = bool(ready)
+        r["consider_demotion"] = bool(mode != "propose" and total >= a.get("demote_min_total", 5)
+                                      and acc is not None and acc < a.get("demote_below", 0.8))
+        report[task] = r
+    out({"ok": True, "since": start, "tracking_since": tracking, "global_mode": cfg["mode"],
+         "tasks": report,
+         "ready_to_promote": [t for t, r in report.items() if r["ready_to_promote"]],
+         "consider_demotion": [t for t, r in report.items() if r["consider_demotion"]],
+         "untagged_changes": untagged, "unknown_task_types": unknown})
+
+
 def main():
     if len(sys.argv) < 2:
         print(__doc__)
         sys.exit(2)
     cmd, label = sys.argv[1], (sys.argv[2] if len(sys.argv) > 2 else "MANUAL").upper()
-    if cmd != "init" and not os.path.isdir(GITDIR):
+    if cmd not in ("init", "accuracy") and not os.path.isdir(GITDIR):
         out({"ok": False, "error": f"no history at {GITDIR}; run: python3 ops.py init"}, 2)
     if cmd == "init":
         cmd_init()
@@ -431,6 +563,8 @@ def main():
         cmd_undo()
     elif cmd == "status":
         out(load_state())
+    elif cmd == "accuracy":
+        cmd_accuracy()
     else:
         print(__doc__)
         sys.exit(2)

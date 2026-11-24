@@ -17,6 +17,7 @@ AIOS/Agent/curator/SKILL.md         <- curator/SKILL.md
 AIOS/Agent/curator/config.json      <- curator/config.example.json
 AIOS/Agent/Curator Rules.md         <- curator/curator-rules.example.md (then make it yours)
 AIOS/Agent/ops.py                   <- ops/ops.py
+AIOS/Agent/Accuracy Ledger.md       <- template-vault/AIOS/Agent/Accuracy Ledger.md (keep the format, clear the examples)
 ```
 
 8. **Share the vault folder** on your network so the Pi can mount it (Windows: folder Properties > Sharing > Advanced Sharing). Give your user Full Control.
@@ -80,7 +81,8 @@ Standing rules for my AI Brain vault at /mnt/aibrain:
 2. When I answer a curator question (an id like Q-20260117-1), find it in /mnt/aibrain/AIOS/Agent/Review Queue.md. Yes: tick it. No: put "no" at the start. Anything else: add my words after the item. Reply "Noted".
 3. "undo the last curator run" means: run python3 /mnt/aibrain/AIOS/Agent/ops.py undo and tell me what it printed.
 4. Answer questions about my projects, people, meetings and actions from the vault notes. Never quote notes marked confidential.
-5. Never edit /mnt/aibrain/Me, /mnt/aibrain/CLAUDE.md, /mnt/aibrain/.obsidian or anything under /mnt/aibrain/Meetings/Recorder.
+5. "curator accuracy" means: run python3 /mnt/aibrain/AIOS/Agent/ops.py accuracy and send me one line per task type with its mode and right of total, then the types ready to promote. Never change the curator config yourself.
+6. Never edit /mnt/aibrain/Me, /mnt/aibrain/CLAUDE.md, /mnt/aibrain/.obsidian or anything under /mnt/aibrain/Meetings/Recorder.
 ```
 
 ## 5. The five scheduled jobs
@@ -155,6 +157,8 @@ Standing rule: if a voice message starts with the word "note", treat its transcr
 | Undo the last run | Telegram: "undo the last curator run" |
 | See what a run did | Open the newest note in `AIOS/Agent/Runs/` |
 | Change mode | Edit `"mode"` in `config.json` and add a line to `mode_history` (see [rollout-playbook.md](rollout-playbook.md)) |
+| See accuracy per task type | Telegram: "curator accuracy", or the weekly review |
+| Promote one task type | Edit its entry in `"task_modes"` in `config.json` when the weekly review lists it as ready |
 
 ## If something goes wrong
 

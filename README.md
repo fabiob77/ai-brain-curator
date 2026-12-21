@@ -74,6 +74,16 @@ Twice a day the curator reads what changed in the vault (new meetings, notes, sa
 
 Most AI agents are built like demos: give the model access and hope. This one was built like a product launch, because the questions are the same ones every company deploying agents has to answer: what can it touch, how do you know it is right, and how do you undo it when it is not.
 
+## More skills
+
+Standalone skills built from the same project, for any Obsidian vault or agent (no Raspberry Pi or Hermes needed), are on [Agensi](https://www.agensi.io/r/FABIOB):
+
+- **Obsidian Vault Health Check** (free): finds broken links, orphan notes, duplicates and stale projects, and fixes only what you approve
+- **Obsidian Second Brain Pack**: meeting notes from transcripts, digests for saved articles, vault health check and an automatic weekly review
+- **Agent Rollout Kit**: shadow mode, per-task accuracy and promote, hold or demote advice for any AI agent
+
+They install into Claude Code, Cursor, Copilot and other agents that read SKILL.md files.
+
 ## Support the project
 
 If AI Brain Curator saved you time or gave you ideas:
